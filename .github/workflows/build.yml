@@ -22,9 +22,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '8.11.1'
 
-      - name: Build JAR
+      - name: Build SENDLY CLIENT
         run: gradle build --no-daemon
 
       - name: Upload JAR
@@ -32,3 +32,5 @@ jobs:
         with:
           name: SENDLY-CLIENT-JAR
           path: build/libs/*.jar
+          if-no-files-found: error
+
