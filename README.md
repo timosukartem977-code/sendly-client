@@ -1,20 +1,25 @@
-# SENDLY CLIENT — Minecraft Java 1.21.4
+# SENDLY CLIENT V3
 
-Dark, compact client-side menu inspired by modern client UIs. It is an original implementation, not a copy of Pulse Visual.
-
-## Controls
-- Right Shift: open/close menu
-- Click the left navigation labels to switch pages
-- Escape: close menu
+Client-side utility mod for Minecraft Java 1.21.4 + Fabric.
 
 ## Build
-Requires Java 21 and Gradle 8. Install Fabric Loom dependencies with internet access, then run:
+- Java 21
+- Gradle 8.11.1
+- Run `gradle build --no-daemon`
+- Output: `build/libs/sendly-client-*.jar`
 
-```bash
-gradle build
-```
+## Menu
+Press **Right Shift** in-game.
 
-The mod JAR will be in `build/libs/`.
+## Working modules in V3
+- Watermark
+- FPS Counter
+- Coordinates
+- Session Time
+- Keystrokes
+- Armor Status
+- Potion Status
+- Fullbright (restores previous gamma when disabled)
+- Durability Alerts (equipped armor)
 
-## GitHub Actions
-The included workflow builds the JAR when you push to `main`/`master`, or when you manually run the workflow from the Actions tab. Download the `SENDLY-CLIENT-JAR` artifact from the completed run.
+This is a utility/HUD build. It intentionally does not include combat automation, player tracking through walls, or anti-cheat bypasses. The module list only shows features that are implemented.
