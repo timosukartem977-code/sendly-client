@@ -30,6 +30,7 @@ import java.util.List;
 
 public final class SendlyClient implements ClientModInitializer {
     private static KeyBinding openMenu;
+    private static KeyBinding toggleFullbright;
     private static final float HUD_SCALE = 0.78f;
 
     private static final Item[] TRACKED_COOLDOWN_ITEMS = {
@@ -43,10 +44,16 @@ public final class SendlyClient implements ClientModInitializer {
         openMenu = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.sendly.open_menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "key.categories.misc"
         ));
+        toggleFullbright = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.sendly.fullbright", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.misc"
+        ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenu.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new SendlyScreen());
+            }
+            while (toggleFullbright.wasPressed()) {
+                SendlyFeatures.toggle("Fullbright");
             }
         });
 
@@ -69,6 +76,7 @@ public final class SendlyClient implements ClientModInitializer {
         if (SendlyFeatures.isEnabled("Potion Status")) renderPotions(context, client, tr, scaledHeight);
         if (SendlyFeatures.isEnabled("Cooldowns")) renderCooldowns(context, client, tr, scaledWidth, scaledHeight);
         if (SendlyFeatures.isEnabled("TargetHUD")) renderTargetHud(context, client, tr, scaledWidth);
+        if (SendlyFeatures.isEnabled("Keystrokes")) renderKeystrokes(context, client, tr, scaledHeight);
 
         context.getMatrices().pop();
     }
@@ -125,15 +133,20 @@ public final class SendlyClient implements ClientModInitializer {
     }
 
     private void renderHotkeys(DrawContext ctx, TextRenderer tr, int screenW, int screenH) {
-        int x = (int) (screenW * 0.21f), y = (int) (screenH * 0.16f), width = 98;
+        int x = (int) (screenW * 0.21f), y = (int) (screenH * 0.16f), width = 104;
         SendlyFeatures.drawPillPanel(ctx, x, y, width, 14, SendlyFeatures.BG_MAIN, SendlyFeatures.BORDER_GLOW);
         SendlyFeatures.drawUserIcon(ctx, x + 5, y + 4, SendlyFeatures.ICON_RED);
         ctx.drawTextWithShadow(tr, "Hotkeys", x + 15, y + 3, SendlyFeatures.TEXT_MAIN);
 
         int rowY = y + 15;
-        ctx.fill(x + 2, rowY, x + width - 2, rowY + 13, SendlyFeatures.BG_LIST);
-        ctx.drawTextWithShadow(tr, "RSHIFT", x + 6, rowY + 3, SendlyFeatures.ICON_RED);
-        ctx.drawTextWithShadow(tr, "ClickGUI", x + 46, rowY + 3, SendlyFeatures.TEXT_MAIN);
+        for (SendlyFeatures.ModuleInfo mod : SendlyFeatures.getModules()) {
+            if (!SendlyFeatures.isEnabled(mod.name()) || mod.category().equals("HUD")) continue;
+            ctx.fill(x + 2, rowY, x + width - 2, rowY + 13, SendlyFeatures.BG_LIST);
+            String key = mod.keyLabel().equals("NONE") ? "ON" : mod.keyLabel();
+            ctx.drawTextWithShadow(tr, key, x + 6, rowY + 3, SendlyFeatures.ICON_RED);
+            ctx.drawTextWithShadow(tr, mod.name(), x + 36, rowY + 3, SendlyFeatures.TEXT_MAIN);
+            rowY += 13;
+        }
     }
 
     private void renderPotions(DrawContext ctx, MinecraftClient client, TextRenderer tr, int screenH) {
@@ -213,6 +226,23 @@ public final class SendlyClient implements ClientModInitializer {
         ctx.fill(barX, barY, barX + barW, barY + barH, 0xFF2A1416);
         int filledW = (int) (barW * hpRatio);
         if (filledW > 0) drawHorizontalGradient(ctx, barX, barY, filledW, barH, SendlyFeatures.ACCENT_DARK, SendlyFeatures.ICON_RED);
+    }
+
+    private void renderKeystrokes(DrawContext ctx, MinecraftClient mc, TextRenderer tr, int screenH) {
+        int x = 14, y = screenH - 58, size = 20, gap = 2;
+        drawKey(ctx, tr, "W", x + size + gap, y, size, mc.options.forwardKey.isPressed());
+        drawKey(ctx, tr, "A", x, y + size + gap, size, mc.options.leftKey.isPressed());
+        drawKey(ctx, tr, "S", x + size + gap, y + size + gap, size, mc.options.backKey.isPressed());
+        drawKey(ctx, tr, "D", x + (size + gap) * 2, y + size + gap, size, mc.options.rightKey.isPressed());
+    }
+
+    private void drawKey(DrawContext ctx, TextRenderer tr, String label, int x, int y, int size, boolean pressed) {
+        SendlyFeatures.drawPillPanel(ctx, x, y, size, size,
+                pressed ? SendlyFeatures.ACCENT_DARK : SendlyFeatures.BG_MAIN,
+                pressed ? SendlyFeatures.ICON_RED : SendlyFeatures.BORDER_GLOW);
+        int tw = tr.getWidth(label);
+        ctx.drawTextWithShadow(tr, label, x + (size - tw) / 2, y + 6,
+                pressed ? SendlyFeatures.ICON_RED : SendlyFeatures.TEXT_MAIN);
     }
 
     private void drawFpsIcon(DrawContext ctx, int x, int y, int c) {
