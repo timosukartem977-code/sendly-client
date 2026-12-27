@@ -168,7 +168,7 @@ jobs:
                   ClientTickEvents.END_CLIENT_TICK.register(client -> {
                       ticks++;
                       if (client.player != null && client.options != null) {
-                          if (client.options.openScreenKey.wasPressed()) {
+                          if (client.options.inventoryKey.wasPressed()) {
                               client.setScreen(new ClientMenuScreen());
                           }
                       }
