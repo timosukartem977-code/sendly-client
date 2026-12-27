@@ -30,14 +30,6 @@ import java.util.List;
 
 public final class SendlyClient implements ClientModInitializer {
     private static KeyBinding openMenu;
-
-    private static final int BG_HEADER = 0xE6181416;
-    private static final int BG_BODY = 0xCC110E10;
-    private static final int BORDER_SUBTLE = 0x22FFFFFF;
-    private static final int ACCENT_RED = 0xFFFF5A5A;
-    private static final int ACCENT_DARK = 0xFF7A2222;
-    private static final int TEXT_MAIN = 0xFFEAE6EA;
-    private static final int TEXT_MUTED = 0xFF9A949A;
     private static final float HUD_SCALE = 0.78f;
 
     private static final Item[] TRACKED_COOLDOWN_ITEMS = {
@@ -72,58 +64,86 @@ public final class SendlyClient implements ClientModInitializer {
         context.getMatrices().push();
         context.getMatrices().scale(HUD_SCALE, HUD_SCALE, 1.0f);
 
-        renderTopWatermark(context, client, tr, scaledWidth);
-        renderHotkeys(context, tr, scaledWidth, scaledHeight);
-        renderPotions(context, client, tr, scaledHeight);
-        renderCooldowns(context, client, tr, scaledWidth, scaledHeight);
-        renderTargetHud(context, client, tr, scaledWidth);
+        if (SendlyFeatures.isEnabled("Watermark")) renderTopWatermark(context, client, tr, scaledWidth);
+        if (SendlyFeatures.isEnabled("Hotkeys")) renderHotkeys(context, tr, scaledWidth, scaledHeight);
+        if (SendlyFeatures.isEnabled("Potion Status")) renderPotions(context, client, tr, scaledHeight);
+        if (SendlyFeatures.isEnabled("Cooldowns")) renderCooldowns(context, client, tr, scaledWidth, scaledHeight);
+        if (SendlyFeatures.isEnabled("TargetHUD")) renderTargetHud(context, client, tr, scaledWidth);
 
         context.getMatrices().pop();
     }
+
     private void renderTopWatermark(DrawContext ctx, MinecraftClient client, TextRenderer tr, int screenW) {
         String name = client.player.getName().getString();
-        int fps = client.getCurrentFps();
+        String fpsText = client.getCurrentFps() + " FPS";
         BlockPos pos = client.player.getBlockPos();
-        String coords = pos.getX() + " " + pos.getY() + " " + pos.getZ();
-        String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-        int ping = getPing(client);
+        String coordsText = pos.getX() + " " + pos.getY() + " " + pos.getZ();
+        String timeText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+        String pingText = getPing(client) + " ms";
 
-        String[] parts = { "D", name, fps + " FPS", coords, time, ping + " ms" };
-        int padX = 5, gap = 3, h = 14, totalW = 0;
-        for (int i = 0; i < parts.length; i++) {
-            totalW += tr.getWidth(parts[i]) + padX * 2 + (i < parts.length - 1 ? gap : 0);
-        }
+        int logoW = tr.getWidth("D");
+        int totalW = 8 + logoW + 6 + 10 + 6
+                + (10 + tr.getWidth(name)) + 7
+                + (10 + tr.getWidth(fpsText)) + 7
+                + (10 + tr.getWidth(coordsText)) + 7
+                + (10 + tr.getWidth(timeText)) + 7
+                + (10 + tr.getWidth(pingText)) + 8;
 
-        int curX = (screenW - totalW) / 2;
+        int x = (screenW - totalW) / 2;
         int y = 26;
-        for (int i = 0; i < parts.length; i++) {
-            int w = tr.getWidth(parts[i]) + padX * 2;
-            drawRoundedPanel(ctx, curX, y, w, h, BG_BODY, BORDER_SUBTLE);
-            ctx.drawTextWithShadow(tr, parts[i], curX + padX, y + 3, (i == 0) ? ACCENT_RED : TEXT_MAIN);
-            curX += w + gap;
-        }
+
+        SendlyFeatures.drawPillPanel(ctx, x, y, totalW, 16, SendlyFeatures.BG_MAIN, SendlyFeatures.BORDER_GLOW);
+
+        int curX = x + 8;
+        int textY = y + 4;
+        int iconY = y + 5;
+
+        ctx.drawTextWithShadow(tr, "D", curX, textY, SendlyFeatures.ICON_RED);
+        curX += logoW + 6;
+
+        PlayerSkinDrawer.draw(ctx, client.player.getSkinTextures(), curX, y + 3, 10);
+        curX += 16;
+
+        SendlyFeatures.drawUserIcon(ctx, curX, iconY, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, name, curX + 10, textY, SendlyFeatures.TEXT_MAIN);
+        curX += 10 + tr.getWidth(name) + 7;
+
+        drawFpsIcon(ctx, curX, iconY, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, fpsText, curX + 10, textY, SendlyFeatures.TEXT_MAIN);
+        curX += 10 + tr.getWidth(fpsText) + 7;
+
+        drawPinIcon(ctx, curX, iconY, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, coordsText, curX + 10, textY, SendlyFeatures.TEXT_MAIN);
+        curX += 10 + tr.getWidth(coordsText) + 7;
+
+        SendlyFeatures.drawClockIcon(ctx, curX, iconY, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, timeText, curX + 10, textY, SendlyFeatures.TEXT_MAIN);
+        curX += 10 + tr.getWidth(timeText) + 7;
+
+        drawPingIcon(ctx, curX, iconY, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, pingText, curX + 10, textY, SendlyFeatures.TEXT_MAIN);
     }
 
     private void renderHotkeys(DrawContext ctx, TextRenderer tr, int screenW, int screenH) {
-        int x = (int) (screenW * 0.21f), y = (int) (screenH * 0.16f), width = 102;
-        drawRoundedPanel(ctx, x, y, width, 14, BG_HEADER, BORDER_SUBTLE);
-        drawDot(ctx, x + 5, y + 5, ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "Hotkeys", x + 13, y + 3, TEXT_MAIN);
+        int x = (int) (screenW * 0.21f), y = (int) (screenH * 0.16f), width = 98;
+        SendlyFeatures.drawPillPanel(ctx, x, y, width, 14, SendlyFeatures.BG_MAIN, SendlyFeatures.BORDER_GLOW);
+        SendlyFeatures.drawUserIcon(ctx, x + 5, y + 4, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, "Hotkeys", x + 15, y + 3, SendlyFeatures.TEXT_MAIN);
 
         int rowY = y + 15;
-        drawRoundedPanel(ctx, x, rowY, width, 13, BG_BODY, 0);
-        ctx.drawTextWithShadow(tr, "RSHIFT", x + 5, rowY + 3, ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "ClickGUI", x + 46, rowY + 3, TEXT_MAIN);
+        ctx.fill(x + 2, rowY, x + width - 2, rowY + 13, SendlyFeatures.BG_LIST);
+        ctx.drawTextWithShadow(tr, "RSHIFT", x + 6, rowY + 3, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, "ClickGUI", x + 46, rowY + 3, SendlyFeatures.TEXT_MAIN);
     }
 
     private void renderPotions(DrawContext ctx, MinecraftClient client, TextRenderer tr, int screenH) {
         Collection<StatusEffectInstance> effects = client.player.getStatusEffects();
         if (effects.isEmpty()) return;
 
-        int x = 14, y = (int) (screenH * 0.40f), width = 112;
-        drawRoundedPanel(ctx, x, y, width, 14, BG_HEADER, BORDER_SUBTLE);
-        drawDot(ctx, x + 5, y + 5, ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "Potions", x + 13, y + 3, TEXT_MAIN);
+        int x = 14, y = (int) (screenH * 0.40f), width = 110;
+        SendlyFeatures.drawPillPanel(ctx, x, y, width, 14, SendlyFeatures.BG_MAIN, SendlyFeatures.BORDER_GLOW);
+        SendlyFeatures.drawClockIcon(ctx, x + 5, y + 4, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, "Potions", x + 15, y + 3, SendlyFeatures.TEXT_MAIN);
 
         int curY = y + 15;
         for (StatusEffectInstance effect : effects) {
@@ -131,12 +151,13 @@ public final class SendlyClient implements ClientModInitializer {
             int sec = effect.getDuration() / 20;
             String timeStr = (sec >= 60) ? (sec / 60) + "м " + (sec % 60) + "с" : sec + "с";
 
-            drawRoundedPanel(ctx, x, curY, width, 13, BG_BODY, 0);
-            ctx.drawTextWithShadow(tr, timeStr, x + 5, curY + 3, TEXT_MUTED);
-            ctx.drawTextWithShadow(tr, effectName, x + 36, curY + 3, TEXT_MAIN);
-            curY += 14;
+            ctx.fill(x + 2, curY, x + width - 2, curY + 13, SendlyFeatures.BG_LIST);
+            ctx.drawTextWithShadow(tr, timeStr, x + 6, curY + 3, SendlyFeatures.TEXT_MUTED);
+            ctx.drawTextWithShadow(tr, effectName, x + 36, curY + 3, SendlyFeatures.TEXT_MAIN);
+            curY += 13;
         }
     }
+
     private void renderCooldowns(DrawContext ctx, MinecraftClient client, TextRenderer tr, int screenW, int screenH) {
         List<ItemStack> activeCooldowns = new ArrayList<>();
         for (Item item : TRACKED_COOLDOWN_ITEMS) {
@@ -145,10 +166,10 @@ public final class SendlyClient implements ClientModInitializer {
         }
         if (activeCooldowns.isEmpty()) return;
 
-        int x = (int) (screenW * 0.65f), y = (int) (screenH * 0.52f), width = 122;
-        drawRoundedPanel(ctx, x, y, width, 14, BG_HEADER, BORDER_SUBTLE);
-        drawDot(ctx, x + 5, y + 5, ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "Cooldowns", x + 13, y + 3, TEXT_MAIN);
+        int x = (int) (screenW * 0.65f), y = (int) (screenH * 0.52f), width = 118;
+        SendlyFeatures.drawPillPanel(ctx, x, y, width, 14, SendlyFeatures.BG_MAIN, SendlyFeatures.BORDER_GLOW);
+        SendlyFeatures.drawClockIcon(ctx, x + 5, y + 4, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, "Cooldowns", x + 15, y + 3, SendlyFeatures.TEXT_MAIN);
 
         int curY = y + 15;
         float tickDelta = client.getRenderTickCounter().getTickDelta(false);
@@ -158,10 +179,10 @@ public final class SendlyClient implements ClientModInitializer {
             String itemName = stack.getName().getString();
             if (itemName.length() > 13) itemName = itemName.substring(0, 13) + "..";
 
-            drawRoundedPanel(ctx, x, curY, width, 13, BG_BODY, 0);
-            ctx.drawTextWithShadow(tr, approxSeconds + "с", x + 5, curY + 3, TEXT_MUTED);
-            ctx.drawTextWithShadow(tr, itemName, x + 28, curY + 3, TEXT_MAIN);
-            curY += 14;
+            ctx.fill(x + 2, curY, x + width - 2, curY + 13, SendlyFeatures.BG_LIST);
+            ctx.drawTextWithShadow(tr, approxSeconds + "с", x + 6, curY + 3, SendlyFeatures.TEXT_MUTED);
+            ctx.drawTextWithShadow(tr, itemName, x + 28, curY + 3, SendlyFeatures.TEXT_MAIN);
+            curY += 13;
         }
     }
 
@@ -169,16 +190,15 @@ public final class SendlyClient implements ClientModInitializer {
         Entity targetEntity = client.targetedEntity;
         if (!(targetEntity instanceof LivingEntity target)) return;
 
-        int width = 114, height = 34, x = screenW - width - 14, y = 26;
-        drawRoundedPanel(ctx, x, y - 15, 46, 13, BG_HEADER, BORDER_SUBTLE);
-        drawDot(ctx, x + 5, y - 10, ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "Target", x + 12, y - 12, TEXT_MAIN);
+        int width = 112, height = 30, x = screenW - width - 14, y = 26;
+        SendlyFeatures.drawUserIcon(ctx, x + 2, y - 11, SendlyFeatures.ICON_RED);
+        ctx.drawTextWithShadow(tr, "Target", x + 11, y - 12, SendlyFeatures.TEXT_MAIN);
 
-        drawRoundedPanel(ctx, x, y, width, height, BG_BODY, BORDER_SUBTLE);
+        SendlyFeatures.drawPillPanel(ctx, x, y, width, height, SendlyFeatures.BG_MAIN, SendlyFeatures.BORDER_GLOW);
         if (target instanceof AbstractClientPlayerEntity playerTarget) {
-            PlayerSkinDrawer.draw(ctx, playerTarget.getSkinTextures(), x + 4, y + 4, 20);
+            PlayerSkinDrawer.draw(ctx, playerTarget.getSkinTextures(), x + 4, y + 4, 18);
         } else {
-            ctx.fill(x + 4, y + 4, x + 24, y + 24, 0xFF252023);
+            ctx.fill(x + 4, y + 4, x + 22, y + 22, 0xFF2B1618);
         }
 
         String targetName = target.getName().getString();
@@ -186,27 +206,33 @@ public final class SendlyClient implements ClientModInitializer {
         float hp = target.getHealth();
         float hpRatio = Math.min(1f, Math.max(0f, hp / Math.max(1f, target.getMaxHealth())));
 
-        ctx.drawTextWithShadow(tr, targetName, x + 28, y + 5, TEXT_MAIN);
-        ctx.drawTextWithShadow(tr, String.format("%.1f HP", hp), x + 28, y + 15, ACCENT_RED);
+        ctx.drawTextWithShadow(tr, targetName, x + 26, y + 4, SendlyFeatures.TEXT_MAIN);
+        ctx.drawTextWithShadow(tr, String.format("%.0f HP", hp), x + 26, y + 14, SendlyFeatures.ICON_RED);
 
-        int barX = x + 4, barY = y + 27, barW = width - 8, barH = 3;
-        ctx.fill(barX, barY, barX + barW, barY + barH, 0xFF221C1F);
+        int barX = x + 4, barY = y + 24, barW = width - 8, barH = 2;
+        ctx.fill(barX, barY, barX + barW, barY + barH, 0xFF2A1416);
         int filledW = (int) (barW * hpRatio);
-        if (filledW > 0) drawHorizontalGradient(ctx, barX, barY, filledW, barH, ACCENT_DARK, ACCENT_RED);
+        if (filledW > 0) drawHorizontalGradient(ctx, barX, barY, filledW, barH, SendlyFeatures.ACCENT_DARK, SendlyFeatures.ICON_RED);
     }
 
-    private void drawDot(DrawContext ctx, int x, int y, int color) { ctx.fill(x, y, x + 4, y + 4, color); }
+    private void drawFpsIcon(DrawContext ctx, int x, int y, int c) {
+        ctx.fill(x, y + 1, x + 7, y + 5, c);
+        ctx.fill(x + 2, y + 2, x + 3, y + 4, SendlyFeatures.BG_MAIN);
+        ctx.fill(x + 4, y + 2, x + 5, y + 4, SendlyFeatures.BG_MAIN);
+    }
 
-    private void drawRoundedPanel(DrawContext ctx, int x, int y, int w, int h, int bgColor, int borderColor) {
-        ctx.fill(x + 1, y, x + w - 1, y + h, bgColor);
-        ctx.fill(x, y + 1, x + 1, y + h - 1, bgColor);
-        ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, bgColor);
-        if (borderColor != 0) {
-            ctx.fill(x + 1, y, x + w - 1, y + 1, borderColor);
-            ctx.fill(x + 1, y + h - 1, x + w - 1, y + h, borderColor);
-            ctx.fill(x, y + 1, x + 1, y + h - 1, borderColor);
-            ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, borderColor);
-        }
+    private void drawPinIcon(DrawContext ctx, int x, int y, int c) {
+        ctx.fill(x + 1, y, x + 6, y + 4, c);
+        ctx.fill(x + 3, y + 1, x + 4, y + 2, SendlyFeatures.BG_MAIN);
+        ctx.fill(x + 2, y + 4, x + 5, y + 5, c);
+        ctx.fill(x + 3, y + 5, x + 4, y + 6, c);
+    }
+
+    private void drawPingIcon(DrawContext ctx, int x, int y, int c) {
+        ctx.fill(x, y + 4, x + 1, y + 6, c);
+        ctx.fill(x + 2, y + 3, x + 3, y + 6, c);
+        ctx.fill(x + 4, y + 1, x + 5, y + 6, c);
+        ctx.fill(x + 6, y, x + 7, y + 6, c);
     }
 
     private void drawHorizontalGradient(DrawContext ctx, int x, int y, int width, int height, int c1, int c2) {
