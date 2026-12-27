@@ -33,7 +33,7 @@ public final class SendlyClient implements ClientModInitializer {
     private static KeyBinding openMenu;
     private static KeyBinding toggleFullbright;
     private static KeyBinding zoomKey;
-    private static final float HUD_SCALE = 0.80f;
+    private static final float HUD_SCALE = 0.74f;
 
     private static final Item[] TRACKED_COOLDOWN_ITEMS = {
             Items.ENDER_PEARL, Items.CHORUS_FRUIT, Items.SNOWBALL, Items.WIND_CHARGE,
@@ -63,10 +63,10 @@ public final class SendlyClient implements ClientModInitializer {
             SendlyFeatures.setZoom(zoomKey.isPressed() && client.currentScreen == null);
         });
 
-        HudRenderCallback.EVENT.register(this::renderSplitHud);
+        HudRenderCallback.EVENT.register(this::renderSmoothHud);
     }
 
-    private void renderSplitHud(DrawContext context, RenderTickCounter tickCounter) {
+    private void renderSmoothHud(DrawContext context, RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.options.hudHidden) return;
 
@@ -77,7 +77,7 @@ public final class SendlyClient implements ClientModInitializer {
         context.getMatrices().push();
         context.getMatrices().scale(HUD_SCALE, HUD_SCALE, 1.0f);
 
-        if (SendlyFeatures.isEnabled("Watermark")) renderSplitWatermark(context, client, tr);
+        if (SendlyFeatures.isEnabled("Watermark")) renderSmoothWatermark(context, client, tr, sw);
         if (SendlyFeatures.isEnabled("ActiveList")) renderActiveList(context, tr, sw);
         if (SendlyFeatures.isEnabled("TargetHUD")) renderTargetHud(context, client, tr, sw, sh);
         if (SendlyFeatures.isEnabled("TotemCounter")) renderTotemCounter(context, client, tr, sw, sh);
@@ -89,105 +89,118 @@ public final class SendlyClient implements ClientModInitializer {
         context.getMatrices().pop();
     }
 
-    // 1. SPLIT-BADGE WATERMARK (Червоний бейдж + розділена інформаційна панель)
-    private void renderSplitWatermark(DrawContext ctx, MinecraftClient client, TextRenderer tr) {
-        SendlyFeatures.drawCard(ctx, 10, 10, 20, 18, SendlyFeatures.ACCENT_RED, 0);
-        ctx.drawTextWithShadow(tr, "S", 17, 15, SendlyFeatures.TEXT_MAIN);
-
+    // 1. ГЛАДКА ВЕРХНЯ ВАТЕРМАРКА-ПІГУЛКА ПО ЦЕНТРУ
+    private void renderSmoothWatermark(DrawContext ctx, MinecraftClient client, TextRenderer tr, int sw) {
         BlockPos pos = client.player.getBlockPos();
-        String info = String.format("%s  |  %d FPS  |  %dms  |  %d %d %d  |  %s",
-                client.player.getName().getString(),
+        String name = client.player.getName().getString();
+        String rest = String.format("  •  %d FPS  •  %d %d %d  •  %s  •  %d ms",
                 client.getCurrentFps(),
-                getPing(client),
                 pos.getX(), pos.getY(), pos.getZ(),
-                LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")));
+                LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")),
+                getPing(client));
 
-        int infoW = tr.getWidth(info) + 14;
-        SendlyFeatures.drawCard(ctx, 33, 10, infoW, 18, SendlyFeatures.BG_DARK, SendlyFeatures.BORDER_SUBTLE);
-        ctx.drawTextWithShadow(tr, info, 40, 15, SendlyFeatures.TEXT_MAIN);
+        int logoW = tr.getWidth("D");
+        int totalW = 10 + logoW + 8 + 12 + 6 + tr.getWidth(name + rest) + 10;
+        int x = (sw - totalW) / 2;
+        int y = 26;
+
+        SendlyFeatures.drawSmoothCard(ctx, x, y, totalW, 18, 9.0f, SendlyFeatures.BG_DARK, SendlyFeatures.BORDER_SUBTLE);
+        ctx.drawTextWithShadow(tr, "D", x + 10, y + 5, SendlyFeatures.ACCENT_RED);
+
+        PlayerSkinDrawer.draw(ctx, client.player.getSkinTextures(), x + 10 + logoW + 7, y + 3, 12);
+
+        int textX = x + 10 + logoW + 7 + 12 + 6;
+        ctx.drawTextWithShadow(tr, name, textX, y + 5, SendlyFeatures.TEXT_MAIN);
+        ctx.drawTextWithShadow(tr, rest, textX + tr.getWidth(name), y + 5, SendlyFeatures.TEXT_MUTED);
     }
 
-    // 2. ACTIVE LIST (Справа зверху з бічним червоним маркером)
+    // 2. ACTIVE LIST (Зліва зверху як Hotkeys)
     private void renderActiveList(DrawContext ctx, TextRenderer tr, int sw) {
-        int y = 10;
+        int x = (int) (sw * 0.21f);
+        int y = 62;
+        int w = 108;
+
+        SendlyFeatures.drawSmoothCard(ctx, x, y, w, 16, 6.0f, SendlyFeatures.BG_CARD, SendlyFeatures.BORDER_SUBTLE);
+        SendlyFeatures.drawRoundedPolygon(ctx, x + 6, y + 6, 4.5f, 4.5f, 2.25f, SendlyFeatures.ACCENT_RED);
+        ctx.drawTextWithShadow(tr, "Hotkeys", x + 14, y + 4, SendlyFeatures.TEXT_MAIN);
+
+        int curY = y + 18;
         for (SendlyFeatures.ModuleInfo mod : SendlyFeatures.getModules()) {
             if (!SendlyFeatures.isEnabled(mod.name()) || mod.category().equals("HUD")) continue;
-            String label = mod.name();
-            int w = tr.getWidth(label) + 12;
-            int x = sw - w - 10;
-            SendlyFeatures.drawCard(ctx, x, y, w, 14, SendlyFeatures.BG_DARK, 0);
-            ctx.fill(x + w - 2, y + 2, x + w, y + 12, SendlyFeatures.ACCENT_RED);
-            ctx.drawTextWithShadow(tr, label, x + 5, y + 3, SendlyFeatures.TEXT_MAIN);
-            y += 15;
+            SendlyFeatures.drawSmoothCard(ctx, x, curY, w, 15, 5.0f, SendlyFeatures.BG_DARK, 0);
+            String key = mod.keyLabel().equals("NONE") ? "ON" : mod.keyLabel();
+            ctx.drawTextWithShadow(tr, key, x + 7, curY + 4, SendlyFeatures.ACCENT_RED);
+            ctx.drawTextWithShadow(tr, mod.name(), x + 38, curY + 4, SendlyFeatures.TEXT_MAIN);
+            curY += 16;
         }
     }
-
-    // 3. TARGET HUD (Справа від прицілу, з аватаркою в рамці та подвійною смужкою HP)
+    // 3. ГЛАДКИЙ TARGET HUD (Справа зверху, як на вашому фото)
     private void renderTargetHud(DrawContext ctx, MinecraftClient client, TextRenderer tr, int sw, int sh) {
         Entity targetEntity = client.targetedEntity;
         if (!(targetEntity instanceof LivingEntity target)) return;
 
-        int w = 126, h = 36;
-        int x = sw / 2 + 18;
-        int y = sh / 2 + 12;
+        int w = 122, h = 34;
+        int x = sw - w - 16;
+        int y = 26;
 
-        SendlyFeatures.drawCard(ctx, x, y, w, h, SendlyFeatures.BG_DARK, SendlyFeatures.BORDER_SUBTLE);
-        SendlyFeatures.drawCard(ctx, x + 5, y + 5, 24, 24, SendlyFeatures.BG_ELEVATED, SendlyFeatures.ACCENT_RED);
+        SendlyFeatures.drawSmoothCard(ctx, x, y, w, h, 7.0f, SendlyFeatures.BG_DARK, SendlyFeatures.BORDER_SUBTLE);
 
         if (target instanceof AbstractClientPlayerEntity playerTarget) {
-            PlayerSkinDrawer.draw(ctx, playerTarget.getSkinTextures(), x + 7, y + 7, 20);
+            PlayerSkinDrawer.draw(ctx, playerTarget.getSkinTextures(), x + 6, y + 6, 22);
+        } else {
+            SendlyFeatures.drawRoundedPolygon(ctx, x + 6, y + 6, 22, 22, 4.0f, SendlyFeatures.BG_ELEVATED);
         }
 
         String name = target.getName().getString();
-        if (name.length() > 12) name = name.substring(0, 12);
+        if (name.length() > 13) name = name.substring(0, 13);
         float hp = target.getHealth();
-        float maxHp = Math.max(1f, target.getMaxHealth());
-        float ratio = Math.min(1f, Math.max(0f, hp / maxHp));
+        float ratio = Math.min(1f, Math.max(0f, hp / Math.max(1f, target.getMaxHealth())));
 
-        ctx.drawTextWithShadow(tr, name, x + 34, y + 6, SendlyFeatures.TEXT_MAIN);
-        String hpStr = String.format("%.1f HP", hp);
-        ctx.drawTextWithShadow(tr, hpStr, x + 34, y + 16, SendlyFeatures.ACCENT_RED);
+        ctx.drawTextWithShadow(tr, name, x + 33, y + 6, SendlyFeatures.TEXT_MAIN);
+        ctx.drawTextWithShadow(tr, String.format("%.1f HP", hp), x + 33, y + 16, SendlyFeatures.ACCENT_RED);
 
-        int barX = x + 34, barY = y + 26, barW = w - 40;
-        ctx.fill(barX, barY, barX + barW, barY + 4, SendlyFeatures.BG_ELEVATED);
-        int fillW = (int) (barW * ratio);
-        if (fillW > 0) SendlyFeatures.drawGradient(ctx, barX, barY, fillW, 4, SendlyFeatures.ACCENT_DARK, SendlyFeatures.ACCENT_RED);
+        int barX = x + 33, barY = y + 26, barW = w - 40;
+        SendlyFeatures.drawRoundedPolygon(ctx, barX, barY, barW, 3.5f, 1.75f, SendlyFeatures.BG_ELEVATED);
+        float fillW = barW * ratio;
+        if (fillW > 1.0f) {
+            SendlyFeatures.drawSmoothGradient(ctx, barX, barY, fillW, 3.5f, SendlyFeatures.ACCENT_DARK, SendlyFeatures.ACCENT_RED);
+        }
     }
 
-    // 4. TOTEM COUNTER (Над хотбаром)
+    // 4. TOTEM COUNTER
     private void renderTotemCounter(DrawContext ctx, MinecraftClient client, TextRenderer tr, int sw, int sh) {
         int totems = SendlyFeatures.countTotems(client);
         int x = sw / 2 - 14;
-        int y = sh - 66;
-        SendlyFeatures.drawCard(ctx, x, y, 28, 22, SendlyFeatures.BG_DARK,
+        int y = sh - 68;
+        SendlyFeatures.drawSmoothCard(ctx, x, y, 28, 22, 6.0f, SendlyFeatures.BG_DARK,
                 totems <= 1 ? SendlyFeatures.ACCENT_RED : SendlyFeatures.BORDER_SUBTLE);
         ctx.drawItem(new ItemStack(Items.TOTEM_OF_UNDYING), x + 6, y + 2);
         String countStr = String.valueOf(totems);
-        ctx.drawTextWithShadow(tr, countStr, x + 26 - tr.getWidth(countStr), y + 13,
+        ctx.drawTextWithShadow(tr, countStr, x + 25 - tr.getWidth(countStr), y + 13,
                 totems <= 1 ? SendlyFeatures.ACCENT_RED : SendlyFeatures.TEXT_MAIN);
     }
 
-    // 5. ARMOR HUD (Справа від хотбару)
+    // 5. ARMOR HUD
     private void renderArmorHud(DrawContext ctx, MinecraftClient client, TextRenderer tr, int sw, int sh) {
         EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-        int startX = sw / 2 + 106;
+        int startX = sw / 2 + 112;
         int y = sh - 28;
         for (int i = 0; i < slots.length; i++) {
             ItemStack stack = client.player.getEquippedStack(slots[i]);
             if (stack.isEmpty()) continue;
-            int x = startX + i * 23;
-            SendlyFeatures.drawCard(ctx, x, y, 21, 23, SendlyFeatures.BG_DARK, SendlyFeatures.BORDER_SUBTLE);
-            ctx.drawItem(stack, x + 2, y + 1);
+            int x = startX + i * 24;
+            SendlyFeatures.drawSmoothCard(ctx, x, y, 22, 23, 5.0f, SendlyFeatures.BG_DARK, SendlyFeatures.BORDER_SUBTLE);
+            ctx.drawItem(stack, x + 3, y + 1);
             if (stack.isDamageable()) {
                 int pct = Math.max(0, (int) (((stack.getMaxDamage() - stack.getDamage()) / (float) stack.getMaxDamage()) * 100));
                 String s = pct + "%";
-                ctx.drawTextWithShadow(tr, s, x + (21 - tr.getWidth(s)) / 2, y + 14,
+                ctx.drawTextWithShadow(tr, s, x + (22 - tr.getWidth(s)) / 2, y + 14,
                         pct < 25 ? SendlyFeatures.ACCENT_RED : SendlyFeatures.TEXT_MUTED);
             }
         }
     }
 
-    // 6. COOLDOWNS (Справа по центру)
+    // 6. COOLDOWNS
     private void renderCooldowns(DrawContext ctx, MinecraftClient client, TextRenderer tr, int sw, int sh) {
         List<ItemStack> active = new ArrayList<>();
         for (Item item : TRACKED_COOLDOWN_ITEMS) {
@@ -196,49 +209,48 @@ public final class SendlyClient implements ClientModInitializer {
         }
         if (active.isEmpty()) return;
 
-        int w = 118, x = sw - w - 10, y = sh / 2;
-        SendlyFeatures.drawCard(ctx, x, y, w, 16, SendlyFeatures.BG_CARD, SendlyFeatures.BORDER_SUBTLE);
-        ctx.fill(x + 5, y + 5, x + 8, y + 11, SendlyFeatures.ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "COOLDOWNS", x + 12, y + 4, SendlyFeatures.TEXT_MAIN);
+        int w = 118, x = (int) (sw * 0.65f), y = (int) (sh * 0.52f);
+        SendlyFeatures.drawSmoothCard(ctx, x, y, w, 16, 6.0f, SendlyFeatures.BG_CARD, SendlyFeatures.BORDER_SUBTLE);
+        SendlyFeatures.drawRoundedPolygon(ctx, x + 6, y + 6, 4.5f, 4.5f, 2.25f, SendlyFeatures.ACCENT_RED);
+        ctx.drawTextWithShadow(tr, "Cooldowns", x + 14, y + 4, SendlyFeatures.TEXT_MAIN);
 
         int curY = y + 18;
         float tickDelta = client.getRenderTickCounter().getTickDelta(false);
         for (ItemStack stack : active) {
             float progress = client.player.getItemCooldownManager().getCooldownProgress(stack, tickDelta);
             int sec = Math.max(1, (int) Math.ceil(progress * 15.0f));
-            SendlyFeatures.drawCard(ctx, x, curY, w, 15, SendlyFeatures.BG_DARK, 0);
-            ctx.drawTextWithShadow(tr, stack.getName().getString(), x + 6, curY + 4, SendlyFeatures.TEXT_MAIN);
-            String t = sec + "s";
-            ctx.drawTextWithShadow(tr, t, x + w - tr.getWidth(t) - 6, curY + 4, SendlyFeatures.ACCENT_RED);
+            SendlyFeatures.drawSmoothCard(ctx, x, curY, w, 15, 5.0f, SendlyFeatures.BG_DARK, 0);
+            ctx.drawTextWithShadow(tr, sec + "с", x + 7, curY + 4, SendlyFeatures.TEXT_MUTED);
+            ctx.drawTextWithShadow(tr, stack.getName().getString(), x + 30, curY + 4, SendlyFeatures.TEXT_MAIN);
             curY += 16;
         }
     }
 
-    // 7. POTIONS (Зліва по центру)
+    // 7. POTIONS
     private void renderPotions(DrawContext ctx, MinecraftClient client, TextRenderer tr, int sh) {
         Collection<StatusEffectInstance> effects = client.player.getStatusEffects();
         if (effects.isEmpty()) return;
 
-        int w = 118, x = 10, y = sh / 2 - 30;
-        SendlyFeatures.drawCard(ctx, x, y, w, 16, SendlyFeatures.BG_CARD, SendlyFeatures.BORDER_SUBTLE);
-        ctx.fill(x + 5, y + 5, x + 8, y + 11, SendlyFeatures.ACCENT_RED);
-        ctx.drawTextWithShadow(tr, "POTIONS", x + 12, y + 4, SendlyFeatures.TEXT_MAIN);
+        int w = 118, x = 14, y = (int) (sh * 0.40f);
+        SendlyFeatures.drawSmoothCard(ctx, x, y, w, 16, 6.0f, SendlyFeatures.BG_CARD, SendlyFeatures.BORDER_SUBTLE);
+        SendlyFeatures.drawRoundedPolygon(ctx, x + 6, y + 6, 4.5f, 4.5f, 2.25f, SendlyFeatures.ACCENT_RED);
+        ctx.drawTextWithShadow(tr, "Potions", x + 14, y + 4, SendlyFeatures.TEXT_MAIN);
 
         int curY = y + 18;
         for (StatusEffectInstance effect : effects) {
             String name = effect.getEffectType().value().getName().getString();
             int sec = effect.getDuration() / 20;
-            String time = String.format("%d:%02d", sec / 60, sec % 60);
-            SendlyFeatures.drawCard(ctx, x, curY, w, 15, SendlyFeatures.BG_DARK, 0);
-            ctx.drawTextWithShadow(tr, name, x + 6, curY + 4, SendlyFeatures.TEXT_MAIN);
-            ctx.drawTextWithShadow(tr, time, x + w - tr.getWidth(time) - 6, curY + 4, SendlyFeatures.TEXT_MUTED);
+            String time = (sec >= 60) ? (sec / 60) + "м " + (sec % 60) + "с" : sec + "с";
+            SendlyFeatures.drawSmoothCard(ctx, x, curY, w, 15, 5.0f, SendlyFeatures.BG_DARK, 0);
+            ctx.drawTextWithShadow(tr, time, x + 7, curY + 4, SendlyFeatures.TEXT_MUTED);
+            ctx.drawTextWithShadow(tr, name, x + 38, curY + 4, SendlyFeatures.TEXT_MAIN);
             curY += 16;
         }
     }
 
-    // 8. KEYSTROKES + CPS (Зліва знизу)
+    // 8. KEYSTROKES + CPS
     private void renderKeystrokes(DrawContext ctx, MinecraftClient mc, TextRenderer tr, int sh) {
-        int x = 10, y = sh - 74, s = 20, g = 2;
+        int x = 14, y = sh - 76, s = 20, g = 2;
         drawKey(ctx, tr, "W", x + s + g, y, s, 20, mc.options.forwardKey.isPressed());
         drawKey(ctx, tr, "A", x, y + s + g, s, 20, mc.options.leftKey.isPressed());
         drawKey(ctx, tr, "S", x + s + g, y + s + g, s, 20, mc.options.backKey.isPressed());
@@ -250,7 +262,7 @@ public final class SendlyClient implements ClientModInitializer {
     }
 
     private void drawKey(DrawContext ctx, TextRenderer tr, String label, int x, int y, int w, int h, boolean pressed) {
-        SendlyFeatures.drawCard(ctx, x, y, w, h,
+        SendlyFeatures.drawSmoothCard(ctx, x, y, w, h, 5.0f,
                 pressed ? SendlyFeatures.ACCENT_DARK : SendlyFeatures.BG_DARK,
                 pressed ? SendlyFeatures.ACCENT_RED : SendlyFeatures.BORDER_SUBTLE);
         int tw = tr.getWidth(label);
@@ -264,4 +276,3 @@ public final class SendlyClient implements ClientModInitializer {
         return entry != null ? entry.getLatency() : 0;
     }
 }
-
