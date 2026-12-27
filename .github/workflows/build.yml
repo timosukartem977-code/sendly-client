@@ -582,7 +582,7 @@ jobs:
                       return false;
                   }
               }
-
+          }
           EOF
           
       - name: Build and upload SENDLY HUD
