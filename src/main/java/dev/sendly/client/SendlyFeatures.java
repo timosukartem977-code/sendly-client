@@ -1,13 +1,21 @@
 package dev.sendly.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.ShaderProgramKeys;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.Tessellator;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,15 +28,15 @@ public final class SendlyFeatures {
     private static final Map<String, Boolean> STATES = new LinkedHashMap<>();
     private static final List<ModuleInfo> MODULES = new ArrayList<>();
 
-    // Ваша темно-бордова + коралово-червона палітра
-    public static final int BG_DARK = 0xE6140B0C;
-    public static final int BG_CARD = 0xF01C0F11;
-    public static final int BG_ELEVATED = 0xFF261417;
-    public static final int BORDER_SUBTLE = 0x33FF4D3D;
-    public static final int ACCENT_RED = 0xFFE84A38;
-    public static final int ACCENT_DARK = 0xFF6B1E18;
-    public static final int TEXT_MAIN = 0xFFF4EEEE;
-    public static final int TEXT_MUTED = 0xFFA69595;
+    // Гладкі напівпрозорі кольори Deluxe Crimson
+    public static final int BG_DARK = 0xCC12090A;
+    public static final int BG_CARD = 0xE61A0D0F;
+    public static final int BG_ELEVATED = 0xF2261316;
+    public static final int BORDER_SUBTLE = 0x28FF5A4A;
+    public static final int ACCENT_RED = 0xFFFF4B3E;
+    public static final int ACCENT_DARK = 0xFF701B16;
+    public static final int TEXT_MAIN = 0xFFF7F2F2;
+    public static final int TEXT_MUTED = 0xFF9E8D8D;
 
     private static double oldGamma = -1;
     private static int oldFov = -1;
@@ -41,15 +49,12 @@ public final class SendlyFeatures {
     private static boolean wasUsePressed = false;
 
     static {
-        // Player
         register("AutoSprint", "Player", "R", true);
         register("DurabilityAlert", "Player", "NONE", true);
 
-        // Visuals
         register("Fullbright", "Visuals", "B", false);
         register("Zoom", "Visuals", "C", true);
 
-        // HUD
         register("Watermark", "HUD", "NONE", true);
         register("TargetHUD", "HUD", "NONE", true);
         register("TotemCounter", "HUD", "NONE", true);
@@ -59,7 +64,6 @@ public final class SendlyFeatures {
         register("Keystrokes", "HUD", "NONE", true);
         register("ActiveList", "HUD", "NONE", true);
 
-        // Misc
         register("ClickGUI", "Misc", "RSHIFT", false);
     }
 
@@ -123,7 +127,6 @@ public final class SendlyFeatures {
         }
         return count;
     }
-
     public static void init() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
@@ -156,7 +159,7 @@ public final class SendlyFeatures {
                     if (!stack.isEmpty() && stack.isDamageable()
                             && stack.getMaxDamage() - stack.getDamage() <= Math.max(1, stack.getMaxDamage() / 10)) {
                         client.player.sendMessage(
-                                Text.literal("SENDLY  •  Низкая прочность: " + stack.getName().getString())
+                                Text.literal("DELUXE  •  Низкая прочность: " + stack.getName().getString())
                                         .formatted(Formatting.RED), true);
                         lastDurabilityNotice = System.currentTimeMillis();
                         break;
@@ -174,30 +177,66 @@ public final class SendlyFeatures {
         }
     }
 
-    // Нове оформлення карток: заокруглені кути 3px + рамка по периметру
-    public static void drawCard(DrawContext ctx, int x, int y, int w, int h, int bg, int border) {
-        ctx.fill(x + 3, y, x + w - 3, y + h, bg);
-        ctx.fill(x + 1, y + 1, x + 3, y + h - 1, bg);
-        ctx.fill(x + w - 3, y + 1, x + w - 1, y + h - 1, bg);
-        ctx.fill(x, y + 3, x + 1, y + h - 3, bg);
-        ctx.fill(x + w - 1, y + 3, x + w, y + h - 3, bg);
-
-        if (border != 0) {
-            ctx.fill(x + 3, y, x + w - 3, y + 1, border);
-            ctx.fill(x + 3, y + h - 1, x + w - 3, y + h, border);
-            ctx.fill(x, y + 3, x + 1, y + h - 3, border);
-            ctx.fill(x + w - 1, y + 3, x + w, y + h - 3, border);
+    // ІДЕАЛЬНО ГЛАДКИЙ OPENGL РЕНДЕР ЗАОКРУГЛЕНИХ КАРТОК БЕЗ ПІКСЕЛІВ
+    public static void drawSmoothCard(DrawContext ctx, float x, float y, float w, float h, float radius, int bgColor, int borderColor) {
+        if (borderColor != 0) {
+            drawRoundedPolygon(ctx, x - 0.6f, y - 0.6f, w + 1.2f, h + 1.2f, radius + 0.5f, borderColor);
         }
+        drawRoundedPolygon(ctx, x, y, w, h, radius, bgColor);
     }
 
-    public static void drawGradient(DrawContext ctx, int x, int y, int width, int height, int c1, int c2) {
-        for (int i = 0; i < width; i++) {
-            float ratio = (float) i / Math.max(1, width - 1);
-            int r = (int) (((c1 >> 16) & 0xFF) + (((c2 >> 16) & 0xFF) - ((c1 >> 16) & 0xFF)) * ratio);
-            int g = (int) (((c1 >> 8) & 0xFF) + (((c2 >> 8) & 0xFF) - ((c1 >> 8) & 0xFF)) * ratio);
-            int b = (int) ((c1 & 0xFF) + ((c2 & 0xFF) - (c1 & 0xFF)) * ratio);
-            ctx.fill(x + i, y, x + i + 1, y + height, (0xFF << 24) | (r << 16) | (g << 8) | b);
+    public static void drawRoundedPolygon(DrawContext ctx, float x, float y, float w, float h, float r, int color) {
+        r = Math.min(r, Math.min(w, h) / 2.0f);
+        float a = ((color >> 24) & 0xFF) / 255.0f;
+        float red = ((color >> 16) & 0xFF) / 255.0f;
+        float g = ((color >> 8) & 0xFF) / 255.0f;
+        float b = (color & 0xFF) / 255.0f;
+
+        Matrix4f matrix = ctx.getMatrices().peek().getPositionMatrix();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+
+        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
+        buffer.vertex(matrix, x + w / 2.0f, y + h / 2.0f, 0).color(red, g, b, a);
+
+        int segments = 12;
+        float[][] corners = {
+                {x + w - r, y + r},
+                {x + w - r, y + h - r},
+                {x + r, y + h - r},
+                {x + r, y + r}
+        };
+        double[] startAngles = {-Math.PI / 2, 0, Math.PI / 2, Math.PI};
+
+        for (int c = 0; c < 4; c++) {
+            for (int i = 0; i <= segments; i++) {
+                double angle = startAngles[c] + (Math.PI / 2.0) * i / segments;
+                float px = corners[c][0] + (float) Math.cos(angle) * r;
+                float py = corners[c][1] + (float) Math.sin(angle) * r;
+                buffer.vertex(matrix, px, py, 0).color(red, g, b, a);
+            }
         }
+        buffer.vertex(matrix, x + w - r, y, 0).color(red, g, b, a);
+        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        RenderSystem.disableBlend();
+    }
+
+    public static void drawSmoothGradient(DrawContext ctx, float x, float y, float w, float h, int c1, int c2) {
+        float a1 = ((c1 >> 24) & 0xFF) / 255f, r1 = ((c1 >> 16) & 0xFF) / 255f, g1 = ((c1 >> 8) & 0xFF) / 255f, b1 = (c1 & 0xFF) / 255f;
+        float a2 = ((c2 >> 24) & 0xFF) / 255f, r2 = ((c2 >> 16) & 0xFF) / 255f, g2 = ((c2 >> 8) & 0xFF) / 255f, b2 = (c2 & 0xFF) / 255f;
+
+        Matrix4f matrix = ctx.getMatrices().peek().getPositionMatrix();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+
+        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        buffer.vertex(matrix, x, y, 0).color(r1, g1, b1, a1);
+        buffer.vertex(matrix, x, y + h, 0).color(r1, g1, b1, a1);
+        buffer.vertex(matrix, x + w, y + h, 0).color(r2, g2, b2, a2);
+        buffer.vertex(matrix, x + w, y, 0).color(r2, g2, b2, a2);
+        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        RenderSystem.disableBlend();
     }
 }
-
