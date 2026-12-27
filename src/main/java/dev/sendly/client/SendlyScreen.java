@@ -1,3 +1,4 @@
+
 package dev.sendly.client;
 
 import net.minecraft.client.gui.DrawContext;
@@ -5,168 +6,326 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
 public final class SendlyScreen extends Screen {
-    private static final int BG = 0xF20A0D11;
-    private static final int SIDEBAR = 0xFF10151A;
-    private static final int PANEL = 0xFF151C22;
-        private static final int LINE = 0xFF29343C;
-    private static final int GREEN = 0xFFC58BFF;
-    private static final int WHITE = 0xFFF1F5F2;
-    private static final int MUTED = 0xFF89969F;
 
-    private final String[] pages = {"HOME", "VISUALS", "HUD", "HELPERS", "SETTINGS"};
+    private static final int BG = 0xF2090A10;
+    private static final int SIDEBAR = 0xFF0E0D16;
+    private static final int PANEL = 0xFF171421;
+    private static final int PANEL_HOVER = 0xFF211A30;
+    private static final int PURPLE = 0xFFC58BFF;
+    private static final int WHITE = 0xFFF5F0FA;
+    private static final int MUTED = 0xFF93899F;
+    private static final int LINE = 0xFF30243D;
+
+    private final String[] pages = {
+            "HOME", "VISUALS", "HUD", "HELPERS", "SETTINGS"
+    };
+
     private int page = 0;
     private int scroll = 0;
 
     private static final Module[] VISUALS = {
-        new Module("Fullbright", "Increase world brightness", "WORLD")
+            new Module("Fullbright", "Brighten the entire world", "WORLD")
     };
+
     private static final Module[] HUD = {
-        new Module("Watermark", "Show SENDLY branding on screen", "OVERLAY"),
-        new Module("FPS Counter", "Display current frame rate", "OVERLAY"),
-        new Module("Coordinates", "Show your current coordinates", "OVERLAY"),
-        new Module("Session Time", "Show time in this game session", "OVERLAY"),
-        new Module("Keystrokes", "Display movement key presses", "OVERLAY"),
-        new Module("Armor Status", "Show equipped armor status", "STATUS"),
-        new Module("Potion Status", "Show active potion effects", "STATUS")
+            new Module("Watermark", "SENDLY client branding", "HUD"),
+            new Module("FPS Counter", "Display current FPS", "HUD"),
+            new Module("Coordinates", "Show player coordinates", "HUD"),
+            new Module("Session Time", "Track your session time", "HUD"),
+            new Module("Keystrokes", "Show pressed movement keys", "HUD"),
+            new Module("Armor Status", "Display armor durability", "HUD"),
+            new Module("Potion Status", "Show active effects", "HUD")
     };
+
     private static final Module[] HELPERS = {
-        new Module("Durability Alerts", "Warn when equipped armor is low", "ALERTS")
+            new Module("Durability Alerts", "Warn about low durability", "HELPER")
     };
 
     private static final class Module {
-        final String name, description, group;
-        Module(String name, String description, String group) {
-            this.name = name; this.description = description; this.group = group;
+        final String name;
+        final String description;
+        final String category;
+
+        Module(String name, String description, String category) {
+            this.name = name;
+            this.description = description;
+            this.category = category;
         }
     }
 
-    public SendlyScreen() { super(Text.literal("SENDLY CLIENT")); }
-
-    @Override public boolean shouldPause() { return false; }
+    public SendlyScreen() {
+        super(Text.literal("SENDLY CLIENT"));
+    }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public boolean shouldPause() {
+        return false;
+    }
+
+    private void drawText(DrawContext ctx, String value,
+                          int x, int y, int color) {
+        ctx.drawTextWithShadow(textRenderer, value, x, y, color);
+    }
+
+    private void drawPanel(DrawContext ctx, int x, int y,
+                           int w, int h) {
+        ctx.fill(x, y, x + w, y + h, PANEL);
+        ctx.fill(x, y, x + w, y + 1, LINE);
+    }
+
+    @Override
+    public void render(DrawContext ctx, int mouseX,
+                       int mouseY, float delta) {
+
         renderBackground(ctx, mouseX, mouseY, delta);
-        int w = 590, h = 370;
-        int x = (width - w) / 2, y = (height - h) / 2;
 
+        int w = 590;
+        int h = 370;
+        int x = (width - w) / 2;
+        int y = (height - h) / 2;
+
+        // Main window
         ctx.fill(x, y, x + w, y + h, BG);
-        ctx.fill(x, y, x + 158, y + h, SIDEBAR);
-        ctx.fill(x, y, x + w, y + 42, PANEL);
-        ctx.fill(x, y + 41, x + w, y + 42, LINE);
 
-        ctx.fill(x + 15, y + 12, x + 33, y + 30, GREEN);
-        ctx.drawText(textRenderer, "S", x + 20, y + 17, 0xFF0A0D11, false);
-        ctx.drawTextWithShadow(textRenderer, "SENDLY", x + 41, y + 15, WHITE);
-        ctx.drawTextWithShadow(textRenderer, "CLIENT", x + 98, y + 15, MUTED);
-        ctx.drawTextWithShadow(textRenderer, "1.21.4  /  FABRIC", x + w - 117, y + 17, MUTED);
+        // Sidebar
+        ctx.fill(x, y, x + 155, y + h, SIDEBAR);
 
-        ctx.drawTextWithShadow(textRenderer, "WORKSPACE", x + 17, y + 59, MUTED);
+        // Header
+        ctx.fill(x, y, x + w, y + 43, PANEL);
+        ctx.fill(x, y + 42, x + w, y + 43, LINE);
+
+        // Logo
+        ctx.fill(x + 16, y + 12, x + 35, y + 31, PURPLE);
+        drawText(ctx, "S", x + 22, y + 17, BG);
+
+        drawText(ctx, "SENDLY", x + 43, y + 15, WHITE);
+        drawText(ctx, "CLIENT", x + 101, y + 15, PURPLE);
+
+        drawText(ctx, "1.21.4", x + w - 85, y + 17, MUTED);
+
+        // Sidebar title
+        drawText(ctx, "NAVIGATION", x + 17, y + 58, MUTED);
+
         for (int i = 0; i < pages.length; i++) {
-            int ty = y + 78 + i * 34;
+            int py = y + 78 + i * 36;
             boolean active = page == i;
-            if (active) {
-                ctx.fill(x + 9, ty - 5, x + 148, ty + 21, 0xFF2A1D39);
-                ctx.fill(x + 9, ty - 5, x + 12, ty + 21, GREEN);
-            }
-            ctx.drawTextWithShadow(textRenderer, pages[i], x + 23, ty + 3, active ? GREEN : MUTED);
-        }
-        ctx.fill(x + 16, y + h - 54, x + 142, y + h - 53, LINE);
-        ctx.drawTextWithShadow(textRenderer, "SENDLY BETA", x + 17, y + h - 41, GREEN);
-        ctx.drawTextWithShadow(textRenderer, "Right Shift to toggle", x + 17, y + h - 26, MUTED);
+            boolean hovered = mouseX >= x + 9 && mouseX <= x + 145
+                    && mouseY >= py - 5 && mouseY <= py + 23;
 
-        int cx = x + 178;
-        ctx.drawTextWithShadow(textRenderer, pages[page], cx, y + 59, WHITE);
-        ctx.drawTextWithShadow(textRenderer, subtitle(), cx, y + 76, MUTED);
+            if (active) {
+                ctx.fill(x + 9, py - 5, x + 145, py + 23,
+                        0xFF281D38);
+                ctx.fill(x + 9, py - 5, x + 12, py + 23, PURPLE);
+            } else if (hovered) {
+                ctx.fill(x + 9, py - 5, x + 145, py + 23,
+                        PANEL_HOVER);
+            }
+
+            drawText(ctx, pages[i], x + 23, py + 4,
+                    active ? PURPLE : WHITE);
+        }
+
+        // Sidebar footer
+        ctx.fill(x + 15, y + h - 52, x + 140, y + h - 51, LINE);
+        drawText(ctx, "SENDLY BETA", x + 17, y + h - 40, PURPLE);
+        drawText(ctx, "RIGHT SHIFT", x + 17, y + h - 24, MUTED);
+
+        // Main content
+        int cx = x + 177;
+
+        drawText(ctx, pages[page], cx, y + 59, WHITE);
+        drawText(ctx, subtitle(), cx, y + 77, MUTED);
 
         if (page == 0) {
-            panel(ctx, cx, y + 108, x + w - 18, y + 190);
-            ctx.drawTextWithShadow(textRenderer, "WELCOME BACK", cx + 14, y + 122, GREEN);
-            ctx.drawTextWithShadow(textRenderer, "Your client workspace is ready.", cx + 14, y + 143, WHITE);
-            ctx.drawTextWithShadow(textRenderer, "Choose a section from the left navigation.", cx + 14, y + 161, MUTED);
-            panel(ctx, cx, y + 205, x + w - 18, y + 291);
-            ctx.drawTextWithShadow(textRenderer, "QUICK ACCESS", cx + 14, y + 219, GREEN);
-            ctx.drawTextWithShadow(textRenderer, "VISUALS   •   HUD   •   HELPERS   •   SETTINGS", cx + 14, y + 243, WHITE);
-            ctx.drawTextWithShadow(textRenderer, "HUD and utility modules are active in this build.", cx + 14, y + 264, MUTED);
+            drawPanel(ctx, cx, y + 108, 390, 83);
+
+            drawText(ctx, "WELCOME TO SENDLY", cx + 14,
+                    y + 124, PURPLE);
+
+            drawText(ctx, "Your client. Your style.",
+                    cx + 14, y + 145, WHITE);
+
+            drawText(ctx, "Customize your experience.",
+                    cx + 14, y + 163, MUTED);
+
+            drawPanel(ctx, cx, y + 204, 390, 87);
+
+            drawText(ctx, "QUICK ACCESS", cx + 14,
+                    y + 220, PURPLE);
+
+            drawText(ctx, "VISUALS  /  HUD  /  HELPERS",
+                    cx + 14, y + 244, WHITE);
+
+            drawText(ctx, "Select a category to get started.",
+                    cx + 14, y + 266, MUTED);
+
         } else if (page == 4) {
-            panel(ctx, cx, y + 108, x + w - 18, y + 291);
-            ctx.drawTextWithShadow(textRenderer, "CLIENT SETTINGS", cx + 14, y + 123, GREEN);
-            ctx.drawTextWithShadow(textRenderer, "Menu key: RIGHT SHIFT", cx + 14, y + 151, WHITE);
-            ctx.drawTextWithShadow(textRenderer, "Theme: Dark / Purple", cx + 14, y + 174, WHITE);
-            ctx.drawTextWithShadow(textRenderer, "Minecraft: 1.21.4", cx + 14, y + 197, WHITE);
-            ctx.drawTextWithShadow(textRenderer, "More settings will be added in later builds.", cx + 14, y + 235, MUTED);
+
+            drawPanel(ctx, cx, y + 108, 390, 183);
+
+            drawText(ctx, "CLIENT SETTINGS", cx + 14,
+                    y + 124, PURPLE);
+
+            drawText(ctx, "Menu key: RIGHT SHIFT",
+                    cx + 14, y + 154, WHITE);
+
+            drawText(ctx, "Minecraft: 1.21.4",
+                    cx + 14, y + 178, WHITE);
+
+            drawText(ctx, "Theme: DARK PURPLE",
+                    cx + 14, y + 202, WHITE);
+
+            drawText(ctx, "More settings coming soon.",
+                    cx + 14, y + 253, MUTED);
+
         } else {
-            Module[] modules = page == 1 ? VISUALS : page == 2 ? HUD : HELPERS;
-            int cardW = 190, cardH = 65, gapX = 10, gapY = 9;
+            Module[] modules = getModules();
+
+            int cardW = 188;
+            int cardH = 67;
+            int gapX = 11;
+            int gapY = 10;
+
             int startY = y + 105 - scroll;
+
             for (int i = 0; i < modules.length; i++) {
-                int col = i % 2, row = i / 2;
+                int col = i % 2;
+                int row = i / 2;
+
                 int px = cx + col * (cardW + gapX);
                 int py = startY + row * (cardH + gapY);
-                if (py < y + 94 || py + cardH > y + h - 12) continue;
-                panel(ctx, px, py, px + cardW, py + cardH);
-                ctx.drawTextWithShadow(textRenderer, modules[i].name, px + 10, py + 10, WHITE);
-                ctx.drawTextWithShadow(textRenderer, modules[i].description, px + 10, py + 27, MUTED);
-                int sx = px + cardW - 42, sy = py + 45;
-                ctx.fill(sx, sy, sx + 31, sy + 14, SendlyFeatures.isEnabled(modules[i].name) ? 0xFF5A3478 : 0xFF303A41);
-                ctx.fill(sx + (SendlyFeatures.isEnabled(modules[i].name) ? 19 : 3), sy + 3, sx + (SendlyFeatures.isEnabled(modules[i].name) ? 28 : 12), sy + 12,
-                        SendlyFeatures.isEnabled(modules[i].name) ? GREEN : 0xFF9AA5AC);
-                ctx.drawTextWithShadow(textRenderer, SendlyFeatures.isEnabled(modules[i].name) ? "ON" : "OFF",
-                        px + 10, py + 47, SendlyFeatures.isEnabled(modules[i].name) ? GREEN : MUTED);
+
+                if (py < y + 94 || py + cardH > y + h - 12) {
+                    continue;
+                }
+
+                boolean enabled =
+                        SendlyFeatures.isEnabled(modules[i].name);
+
+                boolean hovered =
+                        mouseX >= px && mouseX <= px + cardW
+                        && mouseY >= py && mouseY <= py + cardH;
+
+                ctx.fill(px, py, px + cardW, py + cardH,
+                        hovered ? PANEL_HOVER : PANEL);
+
+                ctx.fill(px, py, px + cardW, py + 1, LINE);
+
+                drawText(ctx, modules[i].name,
+                        px + 10, py + 10, WHITE);
+
+                drawText(ctx, modules[i].description,
+                        px + 10, py + 28, MUTED);
+
+                // Toggle
+                int sx = px + cardW - 42;
+                int sy = py + 47;
+
+                ctx.fill(sx, sy, sx + 32, sy + 14,
+                        enabled ? 0xFF563477 : 0xFF34303C);
+
+                int knobX = enabled ? sx + 20 : sx + 3;
+
+                ctx.fill(knobX, sy + 3, knobX + 9,
+                        sy + 11, enabled ? PURPLE : MUTED);
+
+                drawText(ctx, enabled ? "ON" : "OFF",
+                        px + 10, py + 49,
+                        enabled ? PURPLE : MUTED);
             }
-            ctx.drawTextWithShadow(textRenderer, "CLICK A CARD TO TOGGLE  •  SCROLL FOR MORE",
+
+            drawText(ctx, "CLICK TO TOGGLE MODULES",
                     cx, y + h - 17, MUTED);
         }
+
         super.render(ctx, mouseX, mouseY, delta);
     }
 
     private String subtitle() {
         return switch (page) {
-            case 1 -> "Player and world visual modules";
-            case 2 -> "Useful on-screen information";
-            case 3 -> "Small quality-of-life helpers";
-            case 4 -> "Interface and client preferences";
-            default -> "A clean space for your setup";
+            case 1 -> "Visual modifications";
+            case 2 -> "Customize your HUD";
+            case 3 -> "Useful client helpers";
+            case 4 -> "Client configuration";
+            default -> "Welcome to your workspace";
         };
     }
 
-    private void panel(DrawContext ctx, int x1, int y1, int x2, int y2) {
-        ctx.fill(x1, y1, x2, y2, PANEL);
-        ctx.fill(x1, y1, x2, y1 + 1, LINE);
+    private Module[] getModules() {
+        return switch (page) {
+            case 1 -> VISUALS;
+            case 2 -> HUD;
+            case 3 -> HELPERS;
+            default -> new Module[0];
+        };
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
-        int x = (width - 590) / 2, y = (height - 370) / 2;
+    public boolean mouseClicked(double mouseX,
+                                double mouseY, int button) {
+
+        if (button != 0) {
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+
+        int x = (width - 590) / 2;
+        int y = (height - 370) / 2;
+
+        // Navigation
         for (int i = 0; i < pages.length; i++) {
-            int top = y + 73 + i * 34;
-            if (mouseX >= x + 9 && mouseX <= x + 148 && mouseY >= top && mouseY <= top + 26) {
-                page = i; scroll = 0; return true;
+            int py = y + 78 + i * 36;
+
+            if (mouseX >= x + 9 && mouseX <= x + 145
+                    && mouseY >= py - 5 && mouseY <= py + 23) {
+
+                page = i;
+                scroll = 0;
+                return true;
             }
         }
+
+        // Module toggles
         if (page >= 1 && page <= 3) {
-            Module[] modules = page == 1 ? VISUALS : page == 2 ? HUD : HELPERS;
-            int cx = x + 178, startY = y + 105 - scroll;
+            Module[] modules = getModules();
+
+            int cx = x + 177;
+            int startY = y + 105 - scroll;
+
             for (int i = 0; i < modules.length; i++) {
-                int px = cx + (i % 2) * 200;
-                int py = startY + (i / 2) * 74;
-                if (mouseX >= px && mouseX <= px + 190 && mouseY >= py && mouseY <= py + 65) {
-                    SendlyFeatures.toggle(modules[i].name); return true;
+                int px = cx + (i % 2) * 199;
+                int py = startY + (i / 2) * 77;
+
+                if (mouseX >= px && mouseX <= px + 188
+                        && mouseY >= py && mouseY <= py + 67) {
+
+                    SendlyFeatures.toggle(modules[i].name);
+                    return true;
                 }
             }
         }
+
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+    public boolean mouseScrolled(double mouseX, double mouseY,
+                                 double horizontalAmount,
+                                 double verticalAmount) {
+
         if (page >= 1 && page <= 3) {
-            scroll = Math.max(0, Math.min(40, scroll - (int)(verticalAmount * 24)));
+            scroll = Math.max(0,
+                    Math.min(100, scroll - (int) (verticalAmount * 24)));
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+
+        return super.mouseScrolled(mouseX, mouseY,
+                horizontalAmount, verticalAmount);
     }
 
-    @Override public void close() { if (client != null) client.setScreen(null); }
+    @Override
+    public void close() {
+        if (client != null) {
+            client.setScreen(null);
+        }
+    }
 }
